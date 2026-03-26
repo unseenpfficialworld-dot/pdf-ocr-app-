@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF OCR एक्सट्रैक्टर — Tesseract.js</title>
+
+<!-- ✅ PWA बदलाव A: ये 3 लाइनें जोड़ी गई हैं -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0a0a10">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@300;400;600&display=swap');
+
+  :root {
+    --bg: #0a0a10;
+    --surface: #13131c;
+    --card: #1a1a26;
+    --border: #252535;
+    --accent: #4285F4;
+    --accent2: #EA4335;
+    --gold: #FBBC05;
+    --success: #34A853;
+    --text: #e2e2f0;
+    --muted: #6060a0;
+    --error: #ff6b6b;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans Devanagari', sans-serif;
+    min-height: 100vh;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 700px 500px at 15% 10%, rgba(66, 133, 244, 0.08) 0%, transparent 60%),
+      radial-gradient(ellipse 500px 600px at 85% 90%, rgba(234, 67, 53, 0.06) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrapper {
+    position: relative;
+    z-index: 1;
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 36px 20px 80px;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 44px;
+    animation: fadeDown 0.5s ease;
+  }
+  @keyframes fadeDown {
+    from { opacity: 0; transform: translateY(-20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(66, 133, 244, 0.15);
+    border: 1px solid rgba(66, 133, 244, 0.3);
+    border-radius: 99px;
+    padding: 5px 14px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #8ab4f8;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 16px;
+  }
+
+  h1 {
+    font-family: 'Baloo 2', cursive;
+    font-size: clamp(22px, 5vw, 38px);
+    font-weight: 800;
+    line-height: 1.15;
+    background: linear-gradient(135deg, #fff 0%, #8ab4f8 50%, var(--accent2) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 8px;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .subtitle strong { color: var(--gold); font-style: normal; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 26px 28px;
+    margin-bottom: 18px;
+    animation: fadeUp 0.5s ease both;
+    position: relative;
+    overflow: hidden;
+  }
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(66, 133, 244, 0.4), transparent);
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(18px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .step-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .step-num {
+    width: 28px; height: 28px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Baloo 2', cursive;
+    font-weight: 800;
+    font-size: 13px;
+    color: #fff;
+    flex-shrink: 0;
+  }
+  .step-title {
+    font-family: 'Baloo 2', cursive;
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--text);
+  }
+
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 14px;
+    padding: 38px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    position: relative;
+  }
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(66, 133, 244, 0.05);
+  }
+  .upload-zone input {
+    position: absolute; inset: 0;
+    opacity: 0; cursor: pointer;
+    width: 100%; height: 100%;
+  }
+  .upload-emoji { font-size: 44px; display: block; margin-bottom: 10px; }
+  .upload-main { font-family: 'Baloo 2', cursive; font-size: 15px; font-weight: 700; margin-bottom: 5px; }
+  .upload-sub { font-size: 12px; color: var(--muted); }
+
+  .file-pill {
+    display: none;
+    align-items: center;
+    gap: 12px;
+    background: rgba(52, 168, 83, 0.07);
+    border: 1px solid rgba(52, 168, 83, 0.2);
+    border-radius: 12px;
+    padding: 13px 16px;
+    margin-top: 14px;
+  }
+  .file-pill.show { display: flex; }
+  .fp-name { font-size: 13px; font-weight: 600; color: var(--success); word-break: break-all; }
+  .fp-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .range-grid {
+    display: grid;
+    grid-template-columns: 1fr 24px 1fr;
+    gap: 10px;
+    align-items: end;
+    margin-bottom: 14px;
+  }
+  .rg-sep { text-align: center; color: var(--muted); font-size: 20px; padding-bottom: 10px; }
+
+  .field label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    margin-bottom: 7px;
+  }
+  .field input {
+    width: 100%;
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 11px;
+    color: var(--text);
+    font-size: 22px;
+    font-weight: 800;
+    font-family: 'Baloo 2', cursive;
+    text-align: center;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .field input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(66, 133, 244, 0.15);
+  }
+  .field input::placeholder { color: var(--border); font-size: 16px; }
+
+  .info-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+  .info-row .limit-warn { color: var(--gold); font-weight: 600; }
+
+  .note-box {
+    background: rgba(251, 188, 5, 0.07);
+    border: 1px solid rgba(251, 188, 5, 0.2);
+    border-radius: 10px;
+    padding: 11px 14px;
+    font-size: 12px;
+    color: #c8a830;
+    line-height: 1.6;
+    margin-bottom: 14px;
+  }
+  .note-box strong { color: var(--gold); }
+
+  .btn-extract {
+    width: 100%;
+    padding: 15px;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+    border: none;
+    border-radius: 13px;
+    color: #fff;
+    font-family: 'Baloo 2', cursive;
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    box-shadow: 0 8px 28px rgba(66, 133, 244, 0.3);
+    letter-spacing: 0.2px;
+  }
+  .btn-extract:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 36px rgba(66, 133, 244, 0.45);
+  }
+  .btn-extract:disabled { opacity: 0.38; cursor: not-allowed; transform: none; }
+
+  .progress-wrap { margin-top: 16px; display: none; }
+  .progress-wrap.show { display: block; }
+  .prog-bar {
+    height: 5px;
+    background: var(--border);
+    border-radius: 99px;
+    overflow: hidden;
+    margin-bottom: 8px;
+  }
+  .prog-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 99px;
+    transition: width 0.4s ease;
+    width: 0%;
+  }
+  .prog-log {
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+    min-height: 18px;
+  }
+  .prog-log .pg-cur { color: #8ab4f8; font-weight: 600; }
+
+  .err-box {
+    background: rgba(255,107,107,0.08);
+    border: 1px solid rgba(255,107,107,0.25);
+    color: var(--error);
+    border-radius: 10px;
+    padding: 11px 14px;
+    font-size: 13px;
+    margin-top: 12px;
+    display: none;
+  }
+  .err-box.show { display: block; }
+
+  .out-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .stats-pill { display: flex; gap: 8px; }
+  .stat-chip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    padding: 4px 12px;
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .text-output {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 13px;
+    padding: 20px;
+    min-height: 220px;
+    max-height: 420px;
+    overflow-y: auto;
+    font-size: 14px;
+    line-height: 2;
+    color: var(--text);
+    white-space: pre-wrap;
+    font-family: 'Noto Sans Devanagari', sans-serif;
+    transition: border-color 0.3s;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .text-output::-webkit-scrollbar { width: 6px; }
+  .text-output::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  .text-output.live { border-color: rgba(66, 133, 244, 0.3); }
+  .text-output.done { border-color: rgba(52, 168, 83, 0.25); }
+
+  .placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 180px;
+    color: var(--muted);
+    font-size: 13px;
+    gap: 10px;
+  }
+  .placeholder span { font-size: 40px; opacity: 0.3; }
+
+  .action-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .btn-act {
+    padding: 12px;
+    border-radius: 11px;
+    border: 1.5px solid;
+    font-family: 'Baloo 2', cursive;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: all 0.2s;
+    background: transparent;
+  }
+  .btn-copy {
+    border-color: rgba(52, 168, 83, 0.3);
+    color: var(--success);
+    background: rgba(52, 168, 83, 0.06);
+  }
+  .btn-copy:hover:not(:disabled) { background: rgba(52, 168, 83, 0.12); transform: translateY(-1px); }
+  .btn-dl {
+    border-color: rgba(251, 188, 5, 0.3);
+    color: var(--gold);
+    background: rgba(251, 188, 5, 0.06);
+  }
+  .btn-dl:hover:not(:disabled) { background: rgba(251, 188, 5, 0.12); transform: translateY(-1px); }
+  .btn-act:disabled { opacity: 0.3; cursor: not-allowed; transform: none; }
+
+  .toast {
+    position: fixed;
+    bottom: 28px; left: 50%;
+    transform: translateX(-50%) translateY(70px);
+    background: var(--success);
+    color: #050510;
+    padding: 11px 22px;
+    border-radius: 99px;
+    font-family: 'Baloo 2', cursive;
+    font-weight: 700;
+    font-size: 14px;
+    transition: transform 0.4s cubic-bezier(0.34,1.56,0.64,1);
+    z-index: 999;
+    pointer-events: none;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spin {
+    width: 16px; height: 16px;
+    border: 2.5px solid rgba(255,255,255,0.25);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+
+  .preview-strip {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 4px 0 8px;
+    margin-bottom: 14px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .preview-strip::-webkit-scrollbar { height: 4px; }
+  .preview-strip::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .pg-thumb {
+    flex-shrink: 0;
+    width: 72px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 2px solid var(--border);
+    transition: border-color 0.2s;
+  }
+  .pg-thumb.done { border-color: var(--success); }
+  .pg-thumb.processing { border-color: var(--accent); }
+  .pg-thumb img { width: 100%; display: block; }
+  .pg-thumb-label {
+    text-align: center;
+    font-size: 10px;
+    font-weight: 700;
+    font-family: 'Baloo 2', cursive;
+    padding: 3px 0;
+    background: var(--surface);
+    color: var(--muted);
+  }
+  .pg-thumb.done .pg-thumb-label { color: var(--success); }
+  .pg-thumb.processing .pg-thumb-label { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <header>
+    <div class="badge">🆓 100% Free — Tesseract.js OCR</div>
+    <h1>PDF टेक्स्ट एक्सट्रैक्टर</h1>
+    <p class="subtitle">
+      स्कैन की हुई PDF भी पढ़ता है — <strong>बिना किसी API Key के</strong><br>
+      Tesseract.js से OCR — सारा काम आपके फोन/ब्राउज़र में होता है
+    </p>
+  </header>
+
+  <!-- Step 1 -->
+  <div class="card">
+    <div class="step-label">
+      <div class="step-num">1</div>
+      <div class="step-title">PDF फ़ाइल अपलोड करें</div>
+    </div>
+    <div class="upload-zone" id="uploadZone">
+      <input type="file" id="fileInput" accept=".pdf">
+      <span class="upload-emoji">📚</span>
+      <div class="upload-main">यहाँ PDF खींचें या क्लिक करें</div>
+      <div class="upload-sub">स्कैन की हुई / image-based PDF भी काम करेगी</div>
+    </div>
+    <div class="file-pill" id="filePill">
+      <span style="font-size:22px">✅</span>
+      <div>
+        <div class="fp-name" id="fpName"></div>
+        <div class="fp-meta" id="fpMeta"></div>
+      </div>
+    </div>
+    <div class="err-box" id="errBox"></div>
+  </div>
+
+  <!-- Step 2 -->
+  <div class="card">
+    <div class="step-label">
+      <div class="step-num">2</div>
+      <div class="step-title">पेज रेंज और भाषा चुनें</div>
+    </div>
+
+    <div class="note-box">
+      📱 <strong>Tesseract.js मोड:</strong> सारा OCR आपके डिवाइस पर होगा — कोई इंटरनेट ज़रूरी नहीं (पहली बार भाषा फ़ाइल डाउनलोड होगी)।
+      रेडमी 8 पर प्रति पेज ~5–15 सेकंड लग सकते हैं। धैर्य रखें! 🙏
+    </div>
+
+    <div class="range-grid">
+      <div class="field">
+        <label>शुरुआत (From)</label>
+        <input type="number" id="fromPage" placeholder="1" min="1">
+      </div>
+      <div class="rg-sep">→</div>
+      <div class="field">
+        <label>अंत (To)</label>
+        <input type="number" id="toPage" placeholder="5" min="1">
+      </div>
+    </div>
+    <div class="info-row">
+      <span id="pageInfo">पहले PDF अपलोड करें</span>
+      <span class="limit-warn" id="limitWarn"></span>
+    </div>
+
+    <div style="margin-top: 16px;">
+      <div class="field" style="margin-bottom:0">
+        <label>भाषा / Language</label>
+        <select id="langSelect" style="width:100%;background:var(--surface);border:1.5px solid var(--border);border-radius:10px;padding:11px 14px;color:var(--text);font-size:14px;font-family:'Noto Sans Devanagari',sans-serif;outline:none;transition:border-color 0.2s;">
+          <option value="hin" selected>🇮🇳 हिंदी (Hindi)</option>
+          <option value="eng">🇬🇧 English</option>
+          <option value="hin+eng">🇮🇳+🇬🇧 हिंदी + English (Mixed)</option>
+          <option value="mar">महाराष्ट्र — मराठी</option>
+          <option value="guj">ગુજરાતી (Gujarati)</option>
+          <option value="ben">বাংলা (Bengali)</option>
+          <option value="tam">தமிழ் (Tamil)</option>
+          <option value="urd">اردو (Urdu)</option>
+        </select>
+      </div>
+    </div>
+
+    <button class="btn-extract" id="extractBtn" style="margin-top:18px;" disabled>
+      <span id="btnContent">🔍 OCR से टेक्स्ट निकालें</span>
+    </button>
+
+    <div class="progress-wrap" id="progWrap">
+      <div class="prog-bar"><div class="prog-fill" id="progFill"></div></div>
+      <div class="prog-log" id="progLog"></div>
+    </div>
+
+    <div class="preview-strip" id="previewStrip" style="display:none; margin-top:14px;"></div>
+  </div>
+
+  <!-- Step 3 -->
+  <div class="card">
+    <div class="out-header">
+      <div class="step-label" style="margin-bottom:0">
+        <div class="step-num">3</div>
+        <div class="step-title">निकाला गया टेक्स्ट</div>
+      </div>
+      <div class="stats-pill">
+        <div class="stat-chip" id="wordStat">0 शब्द</div>
+        <div class="stat-chip" id="pageStat">0 पेज</div>
+      </div>
+    </div>
+
+    <div class="text-output" id="textOutput">
+      <div class="placeholder">
+        <span>🔮</span>
+        PDF अपलोड करें, पेज चुनें, फिर बटन दबाएं
+      </div>
+    </div>
+
+    <div class="action-row">
+      <button class="btn-act btn-copy" id="copyBtn" disabled>📋 कॉपी करें</button>
+      <button class="btn-act btn-dl" id="dlBtn" disabled>💾 TXT डाउनलोड</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast">✅ कॉपी हो गया!</div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const MAX_PAGES = 10;
+
+let pdfDoc = null;
+let totalPages = 0;
+let extractedText = '';
+let pageTexts = [];
+
+// DOM Elements
+const fileInput    = document.getElementById('fileInput');
+const uploadZone   = document.getElementById('uploadZone');
+const filePill     = document.getElementById('filePill');
+const fpName       = document.getElementById('fpName');
+const fpMeta       = document.getElementById('fpMeta');
+const fromPage     = document.getElementById('fromPage');
+const toPage       = document.getElementById('toPage');
+const pageInfo     = document.getElementById('pageInfo');
+const limitWarn    = document.getElementById('limitWarn');
+const extractBtn   = document.getElementById('extractBtn');
+const btnContent   = document.getElementById('btnContent');
+const textOutput   = document.getElementById('textOutput');
+const copyBtn      = document.getElementById('copyBtn');
+const dlBtn        = document.getElementById('dlBtn');
+const wordStat     = document.getElementById('wordStat');
+const pageStat     = document.getElementById('pageStat');
+const progWrap     = document.getElementById('progWrap');
+const progFill     = document.getElementById('progFill');
+const progLog      = document.getElementById('progLog');
+const errBox       = document.getElementById('errBox');
+const toast        = document.getElementById('toast');
+const previewStrip = document.getElementById('previewStrip');
+const langSelect   = document.getElementById('langSelect');
+
+// Drag/drop
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault(); uploadZone.classList.remove('drag-over');
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); });
+
+// Page range validation
+[fromPage, toPage].forEach(inp => inp.addEventListener('input', validateRange));
+
+function validateRange() {
+  if (!pdfDoc) return;
+  const f = parseInt(fromPage.value) || 0;
+  const t = parseInt(toPage.value) || 0;
+  const count = t - f + 1;
+  if (count > MAX_PAGES) {
+    limitWarn.textContent = `⚠️ ज़्यादा से ज़्यादा ${MAX_PAGES} पेज — अभी ${count} चुने`;
+  } else {
+    limitWarn.textContent = count > 0 ? `✓ ${count} पेज चुने` : '';
+  }
+}
+
+async function handleFile(file) {
+  if (!file.name.toLowerCase().endsWith('.pdf')) {
+    showErr('केवल .pdf फ़ाइल अपलोड करें'); return;
+  }
+  hideErr();
+  try {
+    const buf = await file.arrayBuffer();
+    pdfDoc = await pdfjsLib.getDocument({ data: buf }).promise;
+    totalPages = pdfDoc.numPages;
+
+    fpName.textContent = file.name;
+    fpMeta.textContent = `कुल ${totalPages} पेज · ${(file.size / 1024).toFixed(1)} KB`;
+    filePill.classList.add('show');
+
+    fromPage.max = totalPages;
+    toPage.max   = totalPages;
+    fromPage.value = 1;
+    toPage.value   = Math.min(5, totalPages);
+    pageInfo.textContent = `कुल ${totalPages} पेज (एक बार में max ${MAX_PAGES})`;
+    extractBtn.disabled = false;
+    validateRange();
+  } catch (e) {
+    showErr('PDF लोड नहीं हुई। कृपया दूसरी फ़ाइल आज़माएं।');
+  }
+}
+
+// Render PDF page → base64 JPEG (high res for OCR)
+async function pageToBase64(pageNum, scale = 2.5) {
+  const page     = await pdfDoc.getPage(pageNum);
+  const viewport = page.getViewport({ scale });
+  const canvas   = document.createElement('canvas');
+  canvas.width   = viewport.width;
+  canvas.height  = viewport.height;
+  const ctx      = canvas.getContext('2d');
+  await page.render({ canvasContext: ctx, viewport }).promise;
+  return canvas.toDataURL('image/jpeg', 0.9);
+}
+
+// Render thumbnail (small preview)
+async function renderThumb(pageNum) {
+  const page     = await pdfDoc.getPage(pageNum);
+  const viewport = page.getViewport({ scale: 0.3 });
+  const canvas   = document.createElement('canvas');
+  canvas.width   = viewport.width;
+  canvas.height  = viewport.height;
+  const ctx      = canvas.getContext('2d');
+  await page.render({ canvasContext: ctx, viewport }).promise;
+  return canvas.toDataURL('image/jpeg', 0.6);
+}
+
+// OCR एक पेज — Tesseract.js (कोई API Key नहीं)
+async function ocrPage(dataUrl, pageNum, lang) {
+  const worker = await Tesseract.createWorker(lang, 1, {
+    logger: m => {
+      if (m.status === 'recognizing text') {
+        const pct = Math.round(m.progress * 100);
+        progLog.innerHTML = `<span class="pg-cur">पेज ${pageNum}</span> OCR चल रहा है... ${pct}%`;
+      }
+    }
+  });
+  const result = await worker.recognize(dataUrl);
+  await worker.terminate();
+  return result.data.text || '';
+}
+
+// Main Extract Action
+extractBtn.addEventListener('click', async () => {
+  if (!pdfDoc) return;
+
+  const from = parseInt(fromPage.value) || 1;
+  let   to   = parseInt(toPage.value)   || from;
+
+  if (from < 1 || to > totalPages || from > to) {
+    showErr(`पेज नंबर 1–${totalPages} के बीच होना चाहिए, और शुरुआत ≤ अंत।`); return;
+  }
+  if (to - from + 1 > MAX_PAGES) {
+    to = from + MAX_PAGES - 1;
+    showErr(`⚠️ ${MAX_PAGES} से ज़्यादा पेज नहीं। पेज ${from}–${to} प्रोसेस होंगे।`);
+  } else {
+    hideErr();
+  }
+
+  const lang  = langSelect.value;
+  const count = to - from + 1;
+
+  // Reset UI
+  extractBtn.disabled = true;
+  btnContent.innerHTML = '<div class="spin"></div> OCR चल रहा है...';
+  progWrap.classList.add('show');
+  progFill.style.width = '0%';
+  progLog.innerHTML = 'शुरू हो रहा है — भाषा फ़ाइल लोड हो रही है...';
+  textOutput.className  = 'text-output live';
+  textOutput.innerHTML  = '';
+  copyBtn.disabled = true;
+  dlBtn.disabled   = true;
+  extractedText    = '';
+  pageTexts        = [];
+
+  // Thumbnail strip
+  previewStrip.style.display = 'flex';
+  previewStrip.innerHTML     = '';
+  const thumbEls = {};
+  for (let p = from; p <= to; p++) {
+    const div = document.createElement('div');
+    div.className = 'pg-thumb';
+    div.innerHTML = `<div class="pg-thumb-label">पेज ${p}</div>`;
+    previewStrip.appendChild(div);
+    thumbEls[p] = div;
+    renderThumb(p).then(src => {
+      const img = document.createElement('img');
+      img.src = src;
+      div.insertBefore(img, div.firstChild);
+    }).catch(() => {});
+  }
+
+  let allText = '';
+
+  for (let p = from; p <= to; p++) {
+    const idx = p - from + 1;
+    const pct = Math.round((idx - 1) / count * 100);
+    progFill.style.width = pct + '%';
+    progLog.innerHTML = `<span class="pg-cur">पेज ${p}</span> की इमेज बन रही है... (${idx}/${count})`;
+
+    if (thumbEls[p]) thumbEls[p].classList.add('processing');
+
+    try {
+      const dataUrl = await pageToBase64(p);
+      const text    = await ocrPage(dataUrl, p, lang);
+
+      pageTexts.push({ page: p, text });
+      allText += `— पेज ${p} —\n${text.trim()}\n\n`;
+
+      textOutput.textContent = allText;
+      textOutput.scrollTop   = textOutput.scrollHeight;
+
+      if (thumbEls[p]) {
+        thumbEls[p].classList.remove('processing');
+        thumbEls[p].classList.add('done');
+      }
+    } catch (e) {
+      allText += `[पेज ${p} — त्रुटि: ${e.message}]\n\n`;
+      textOutput.textContent = allText;
+      if (thumbEls[p]) thumbEls[p].classList.remove('processing');
+    }
+  }
+
+  extractedText = allText.trim();
+  progFill.style.width = '100%';
+  progLog.innerHTML    = `✅ ${count} पेज पूरे हुए!`;
+  textOutput.className = 'text-output done';
+
+  const words = extractedText.split(/\s+/).filter(Boolean).length;
+  wordStat.textContent = `${words.toLocaleString('hi-IN')} शब्द`;
+  pageStat.textContent = `${count} पेज`;
+
+  extractBtn.disabled = false;
+  btnContent.innerHTML = '🔍 OCR से टेक्स्ट निकालें';
+
+  if (extractedText) {
+    copyBtn.disabled = false;
+    dlBtn.disabled   = false;
+  }
+});
+
+// Copy
+copyBtn.addEventListener('click', () => {
+  if (!extractedText) return;
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = extractedText;
+    ta.style.position = 'fixed';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast('✅ टेक्स्ट कॉपी हो गया!');
+    copyBtn.textContent = '✅ कॉपी हो गया!';
+    setTimeout(() => { copyBtn.innerHTML = '📋 कॉपी करें'; }, 2200);
+  } catch (err) {
+    showErr('कॉपी करने में विफल। कृपया मैन्युअल रूप से कॉपी करें।');
+  }
+});
+
+// Download
+dlBtn.addEventListener('click', () => {
+  if (!extractedText) return;
+  const blob = new Blob([extractedText], { type: 'text/plain;charset=utf-8' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url;
+  a.download = `ocr_p${fromPage.value}-${toPage.value}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('💾 डाउनलोड शुरू हुआ!');
+});
+
+function showErr(msg)  { errBox.textContent = '⚠️ ' + msg; errBox.classList.add('show'); }
+function hideErr()     { errBox.classList.remove('show'); }
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2500);
+}
+</script>
+
+<!-- ✅ PWA बदलाव B: Service Worker — </body> से ठीक पहले -->
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js')
+        .then(reg => console.log('App Ready for Offline!'))
+        .catch(err => console.log('SW Error!', err));
+    });
+  }
+</script>
+
+</body>
+</html>
